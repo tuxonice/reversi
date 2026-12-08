@@ -66,7 +66,7 @@ function App() {
   }
 
   const playBotTurn = useEffectEvent(() => {
-    const botMove = chooseBotMove(board, botPlayer, 'greedy')
+    const botMove = chooseBotMove(board, botPlayer, 'easy')
     if (!botMove) return
 
     const { board: next } = applyMove(board, botPlayer, botMove)
