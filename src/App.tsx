@@ -12,12 +12,14 @@ import {
   hasAnyLegalMove,
 } from './engine/reversi'
 import { chooseBotMove } from './engine/bot'
+import { DIFFICULTY_LABELS, isDifficulty, loadDifficulty, saveDifficulty } from './difficulty'
 
 function App() {
   const [board, setBoard] = useState(createInitialBoard)
   const [currentPlayer, setCurrentPlayer] = useState<Player>('black')
   const [status, setStatus] = useState<'playing' | 'finished'>('playing')
   const [message, setMessage] = useState<React.ReactNode>('')
+  const [difficulty, setDifficulty] = useState(loadDifficulty)
 
   const botPlayer: Player = 'white'
   const botThinkMs = 900
@@ -32,6 +34,12 @@ function App() {
     setCurrentPlayer('black')
     setStatus('playing')
     setMessage('')
+  }
+
+  function onDifficultyChange(value: string) {
+    if (!isDifficulty(value)) return
+    setDifficulty(value)
+    saveDifficulty(value)
   }
 
   function advanceTurn(nextBoard: typeof board, nextPlayer: Player) {
@@ -66,7 +74,7 @@ function App() {
   }
 
   const playBotTurn = useEffectEvent(() => {
-    const botMove = chooseBotMove(board, botPlayer, 'easy')
+    const botMove = chooseBotMove(board, botPlayer, difficulty)
     if (!botMove) return
 
     const { board: next } = applyMove(board, botPlayer, botMove)
@@ -136,6 +144,22 @@ function App() {
           <button onClick={resetGame}>Reset</button>
         </div>
 
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          Difficulty
+          <select
+            name="difficulty"
+            value={difficulty}
+            onChange={(e) => onDifficultyChange(e.target.value)}
+            style={{ font: 'inherit', padding: '4px 8px', borderRadius: 8 }}
+          >
+            {Object.entries(DIFFICULTY_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+
         <div
           style={{
             display: 'grid',
@@ -185,7 +209,10 @@ function App() {
           )}
         </div>
 
-        <div style={{ minHeight: 24 }}>{botThinking ? 'Bot is thinking...' : message}</div>
+        <div style={{ minHeight: 24 }}>
+          {message}
+          {botThinking && <div>Bot is thinking...</div>}
+        </div>
       </div>
     </>
   )
