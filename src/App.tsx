@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import './App.css'
 
 import type { Move, Player } from './engine/reversi'
@@ -12,15 +12,14 @@ import {
   hasAnyLegalMove,
 } from './engine/reversi'
 import { chooseBotMove } from './engine/bot'
+import { DIFFICULTY_LABELS, isDifficulty, loadDifficulty, saveDifficulty } from './difficulty'
 
 function App() {
   const [board, setBoard] = useState(createInitialBoard)
   const [currentPlayer, setCurrentPlayer] = useState<Player>('black')
   const [status, setStatus] = useState<'playing' | 'finished'>('playing')
   const [message, setMessage] = useState<React.ReactNode>('')
-  const [botThinking, setBotThinking] = useState(false)
-
-  const botTimeoutRef = useRef<number | null>(null)
+  const [difficulty, setDifficulty] = useState(loadDifficulty)
 
   const botPlayer: Player = 'white'
   const botThinkMs = 900
@@ -28,26 +27,19 @@ function App() {
   const legalMoves = status === 'playing' ? getLegalMoves(board, currentPlayer) : []
   const legalKey = new Set(legalMoves.map((m) => `${m.row},${m.col}`))
   const score = countDiscs(board)
-
-  useEffect(() => {
-    return () => {
-      if (botTimeoutRef.current !== null) {
-        window.clearTimeout(botTimeoutRef.current)
-        botTimeoutRef.current = null
-      }
-    }
-  }, [])
+  const botThinking = status === 'playing' && currentPlayer === botPlayer
 
   function resetGame() {
-    if (botTimeoutRef.current !== null) {
-      window.clearTimeout(botTimeoutRef.current)
-      botTimeoutRef.current = null
-    }
     setBoard(createInitialBoard())
     setCurrentPlayer('black')
     setStatus('playing')
     setMessage('')
-    setBotThinking(false)
+  }
+
+  function onDifficultyChange(value: string) {
+    if (!isDifficulty(value)) return
+    setDifficulty(value)
+    saveDifficulty(value)
   }
 
   function advanceTurn(nextBoard: typeof board, nextPlayer: Player) {
@@ -74,51 +66,34 @@ function App() {
 
       setCurrentPlayer(other)
       setMessage(`${nextPlayer} has no legal moves. Turn passes to ${other}.`)
-      maybeBotMove(nextBoard, other)
       return
     }
 
     setCurrentPlayer(nextPlayer)
     setMessage('')
-    maybeBotMove(nextBoard, nextPlayer)
   }
 
-  function maybeBotMove(currentBoard: typeof board, playerToAct: Player) {
-    if (status !== 'playing') return
-    if (playerToAct !== botPlayer) return
+  const playBotTurn = useEffectEvent(() => {
+    const botMove = chooseBotMove(board, botPlayer, difficulty)
+    if (!botMove) return
 
-    if (botTimeoutRef.current !== null) {
-      window.clearTimeout(botTimeoutRef.current)
-      botTimeoutRef.current = null
-    }
+    const { board: next } = applyMove(board, botPlayer, botMove)
+    setBoard(next)
+    advanceTurn(next, getOpponent(botPlayer))
+  })
 
-    setBotThinking(true)
-    setMessage('Bot is thinking...')
+  // `board` is a dependency so the bot moves again when its opponent has to pass.
+  // The cleanup cancels a pending move on reset or unmount.
+  useEffect(() => {
+    if (!botThinking) return
 
-    const botMove = chooseBotMove(currentBoard, playerToAct, 'greedy')
-    if (!botMove) {
-      const other = getOpponent(playerToAct)
-      setCurrentPlayer(other)
-      setMessage(`${playerToAct} (bot) has no legal moves. Turn passes to ${other}.`)
-      setBotThinking(false)
-      return
-    }
-
-    botTimeoutRef.current = window.setTimeout(() => {
-      botTimeoutRef.current = null
-      setBoard((prev) => {
-        const { board: next } = applyMove(prev, playerToAct, botMove)
-        setBotThinking(false)
-        advanceTurn(next, getOpponent(playerToAct))
-        return next
-      })
-    }, botThinkMs)
-  }
+    const timeout = window.setTimeout(() => playBotTurn(), botThinkMs)
+    return () => window.clearTimeout(timeout)
+  }, [board, botThinking])
 
   function onCellClick(row: number, col: number) {
     if (status !== 'playing') return
     if (botThinking) return
-    if (currentPlayer === botPlayer) return
 
     const move: Move = { row, col }
     try {
@@ -169,6 +144,22 @@ function App() {
           <button onClick={resetGame}>Reset</button>
         </div>
 
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          Difficulty
+          <select
+            name="difficulty"
+            value={difficulty}
+            onChange={(e) => onDifficultyChange(e.target.value)}
+            style={{ font: 'inherit', padding: '4px 8px', borderRadius: 8 }}
+          >
+            {Object.entries(DIFFICULTY_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+
         <div
           style={{
             display: 'grid',
@@ -184,7 +175,7 @@ function App() {
             row.map((cell, c) => {
               const isLegal = legalKey.has(`${r},${c}`)
               const isEmpty = cell === null
-              const disabled = status !== 'playing' || botThinking || currentPlayer === botPlayer || !isLegal
+              const disabled = status !== 'playing' || botThinking || !isLegal
               return (
                 <button
                   key={`${r},${c}`}
@@ -218,7 +209,10 @@ function App() {
           )}
         </div>
 
-        <div style={{ minHeight: 24 }}>{message}</div>
+        <div style={{ minHeight: 24 }}>
+          {message}
+          {botThinking && <div>Bot is thinking...</div>}
+        </div>
       </div>
     </>
   )

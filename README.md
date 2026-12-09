@@ -5,7 +5,10 @@ Reversi (Othello) in the browser: play as black against a bot that plays white. 
 ## Features
 
 - Standard 8x8 rules with legal-move highlighting, automatic passes, live score and a winner screen
-- Greedy bot opponent (picks the move that flips the most discs, ties broken at random)
+- Bot opponent with three difficulty levels, remembered between visits:
+  - **Easy:** picks the move that flips the most discs
+  - **Medium:** looks 2 moves ahead and values corners and other board positions
+  - **Hard:** looks 5 moves ahead, also counts available moves, and plays perfectly once 10 or fewer squares are empty
 - Installable PWA with offline support via a service worker
 
 ## Requirements
@@ -35,8 +38,11 @@ npm run dev
 ```
 src/
   engine/reversi.ts   Pure game rules: board, legal moves, flips, scoring
-  engine/bot.ts       Bot move selection
+  engine/bot.ts       Bot move selection per difficulty level
+  engine/evaluate.ts  Position scoring used by the medium and hard bots
+  engine/search.ts    Minimax search with alpha-beta pruning
   engine/*.test.ts    Unit tests for the engine and bot
+  difficulty.ts       Difficulty labels and saved preference
   App.tsx             UI and game state
   main.tsx            Entry point and service worker registration
 public/

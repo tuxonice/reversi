@@ -11,6 +11,17 @@ export type GameStatus = 'playing' | 'finished'
 
 const BOARD_SIZE = 8
 
+const DIRECTIONS: ReadonlyArray<readonly [number, number]> = [
+  [-1, -1],
+  [-1, 0],
+  [-1, 1],
+  [0, -1],
+  [0, 1],
+  [1, -1],
+  [1, 0],
+  [1, 1],
+]
+
 export function getOpponent(player: Player): Player {
   return player === 'black' ? 'white' : 'black'
 }
@@ -49,9 +60,7 @@ export function getLegalMoves(board: Board, player: Player): Move[] {
 
   for (let r = 0; r < BOARD_SIZE; r++) {
     for (let c = 0; c < BOARD_SIZE; c++) {
-      if (board[r][c] !== null) continue
-      const flips = getFlipsForMove(board, player, { row: r, col: c })
-      if (flips.length > 0) moves.push({ row: r, col: c })
+      if (isLegalMove(board, player, r, c)) moves.push({ row: r, col: c })
     }
   }
 
@@ -103,25 +112,35 @@ function inBounds(row: number, col: number): boolean {
   return row >= 0 && row < BOARD_SIZE && col >= 0 && col < BOARD_SIZE
 }
 
+// Same rule as getFlipsForMove, but it stops at the first match and allocates
+// nothing, because the bot's search calls it very often.
+function isLegalMove(board: Board, player: Player, row: number, col: number): boolean {
+  if (board[row][col] !== null) return false
+
+  const opponent = getOpponent(player)
+
+  return DIRECTIONS.some(([dr, dc]) => {
+    let r = row + dr
+    let c = col + dc
+    if (!inBounds(r, c) || board[r][c] !== opponent) return false
+
+    do {
+      r += dr
+      c += dc
+    } while (inBounds(r, c) && board[r][c] === opponent)
+
+    return inBounds(r, c) && board[r][c] === player
+  })
+}
+
 function getFlipsForMove(board: Board, player: Player, move: Move): Move[] {
   if (!inBounds(move.row, move.col)) return []
   if (board[move.row][move.col] !== null) return []
 
   const opponent = getOpponent(player)
-  const directions: Array<[number, number]> = [
-    [-1, -1],
-    [-1, 0],
-    [-1, 1],
-    [0, -1],
-    [0, 1],
-    [1, -1],
-    [1, 0],
-    [1, 1],
-  ]
-
   const flips: Move[] = []
 
-  for (const [dr, dc] of directions) {
+  for (const [dr, dc] of DIRECTIONS) {
     const line: Move[] = []
     let r = move.row + dr
     let c = move.col + dc
